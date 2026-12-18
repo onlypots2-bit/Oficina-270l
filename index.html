@@ -121,6 +121,8 @@
     label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
     .row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 12px; }
     @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+    .inline-add { display: flex; gap: 8px; align-items: stretch; }
+    .inline-add input { flex: 1; }
     .btn {
       border: 1px solid transparent;
       border-radius: 10px;
@@ -134,6 +136,7 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
+      white-space: nowrap;
     }
     .btn.secondary { background: #e2e8f0; color: var(--ink); }
     .btn.ghost { background: transparent; border-color: var(--line); color: var(--ink); }
@@ -220,15 +223,18 @@
       background: var(--surface-2);
     }
     .preview img { width: 88px; height: 88px; object-fit: cover; border-radius: 8px; }
-    .boxes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+    .boxes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
     .box-card {
       background: var(--surface);
       border: 1px solid var(--line);
       border-radius: 12px;
       padding: 12px;
-      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
-    .box-card:hover { border-color: var(--accent); }
+    .box-card-head { cursor: pointer; }
+    .box-card-head:hover strong { color: var(--accent); }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -328,9 +334,9 @@
               </select>
             </div>
             <div>
-              <label for="itemBox">Arca / Caixa</label>
-              <input id="itemBox" list="boxSuggestions" placeholder="Ex.: Arca A - Elétrica" />
-              <datalist id="boxSuggestions"></datalist>
+              <label for="itemBoxSelect">Arca / Caixa</label>
+              <select id="itemBoxSelect" onchange="handleBoxSelectChange()"></select>
+              <input id="itemBoxCustom" type="text" placeholder="Escreva o nome da nova arca/caixa..." style="display:none;margin-top:6px;" />
             </div>
           </div>
           <div class="row">
@@ -381,13 +387,21 @@
     </section>
 
     <section id="tab-boxes" class="panel">
+      <div class="card">
+        <h2 style="margin:0 0 8px;font-size:1.05rem;">Gerir Arcas &amp; Caixas</h2>
+        <p class="notes">Adicione as suas arcas ou caixas para aparecerem sempre no menu suspenso ao registar ferramentas e consumíveis.</p>
+        <div class="inline-add">
+          <input id="newBoxName" type="text" placeholder="Ex.: Arca 270L A - Carro, Caixa 1 - Elétrica..." onkeydown="if(event.key==='Enter'){event.preventDefault();addBox();}" />
+          <button type="button" class="btn" onclick="addBox()">+ Adicionar</button>
+        </div>
+      </div>
       <div id="boxesGrid" class="boxes-grid"></div>
     </section>
 
     <section id="tab-backup" class="panel">
       <div class="card">
         <h2 style="margin:0 0 8px;font-size:1.1rem;">Backup &amp; Dados locais</h2>
-        <p class="notes">Os registos e fotografias ficam guardados neste dispositivo (inclui o mesmo armazenamento da versão anterior).</p>
+        <p class="notes">Os registos, arcas e fotografias ficam guardados neste dispositivo (inclui compatibilidade com backups anteriores).</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <button type="button" class="btn" onclick="exportData()">Exportar JSON</button>
           <button type="button" class="btn secondary" onclick="document.getElementById('importFile').click()">Importar JSON</button>
@@ -413,22 +427,45 @@
 
   <script>
     const STORAGE_KEY = "oficina_270l_data_v1";
+    const DEFAULT_BOXES = [
+      "Arca 270L A",
+      "Arca 270L B"
+    ];
     let state = loadState();
     let draftPhoto = "";
     let onlyMissingPhoto = false;
     let pendingCard = null;
 
+    function normalizeBox(it) {
+      return String(it?.box || it?.caixa || it?.arca || it?.location || "").trim();
+    }
+
+    function mergeBoxList(savedBoxes, tools, consumables) {
+      const set = new Set(DEFAULT_BOXES);
+      if (Array.isArray(savedBoxes)) {
+        savedBoxes.forEach(b => {
+          const clean = String(b || "").trim();
+          if (clean && clean !== "Sem caixa atribuída") set.add(clean);
+        });
+      }
+      [...tools, ...consumables].forEach(it => {
+        const clean = normalizeBox(it);
+        if (clean && clean !== "Sem caixa atribuída") set.add(clean);
+      });
+      return [...set].sort((a, b) => a.localeCompare(b, "pt"));
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return { tools: [], consumables: [] };
+        if (!raw) return { tools: [], consumables: [], boxes: [...DEFAULT_BOXES] };
         const parsed = JSON.parse(raw);
-        return {
-          tools: Array.isArray(parsed.tools) ? parsed.tools : [],
-          consumables: Array.isArray(parsed.consumables) ? parsed.consumables : []
-        };
+        const tools = Array.isArray(parsed.tools) ? parsed.tools.map(t => ({ ...t, box: normalizeBox(t) })) : [];
+        const consumables = Array.isArray(parsed.consumables) ? parsed.consumables.map(c => ({ ...c, box: normalizeBox(c) })) : [];
+        const boxes = mergeBoxList(parsed.boxes, tools, consumables);
+        return { tools, consumables, boxes };
       } catch {
-        return { tools: [], consumables: [] };
+        return { tools: [], consumables: [], boxes: [...DEFAULT_BOXES] };
       }
     }
 
@@ -448,6 +485,44 @@
       const target = valid.includes(tab) ? tab : "tools";
       document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === target));
       document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + target));
+    };
+
+    window.handleBoxSelectChange = function handleBoxSelectChange() {
+      const sel = document.getElementById("itemBoxSelect");
+      const custom = document.getElementById("itemBoxCustom");
+      if (sel.value === "__NEW__") {
+        custom.style.display = "block";
+        custom.focus();
+      } else {
+        custom.style.display = "none";
+        custom.value = "";
+      }
+    };
+
+    window.addBox = function addBox() {
+      const input = document.getElementById("newBoxName");
+      const name = input.value.trim();
+      if (!name) return;
+      if (!state.boxes.includes(name)) {
+        state.boxes.push(name);
+        state.boxes.sort((a, b) => a.localeCompare(b, "pt"));
+      }
+      input.value = "";
+      saveState();
+    };
+
+    window.deleteBox = function deleteBox(name) {
+      const count = [...state.tools, ...state.consumables].filter(it => it.box === name).length;
+      const msg = count
+        ? `A caixa "${name}" tem ${count} itens associados. Remover da lista mesmo assim? (Os itens ficam como "Sem caixa atribuída")`
+        : `Remover a caixa "${name}" da lista?`;
+      if (!confirm(msg)) return;
+      state.boxes = state.boxes.filter(b => b !== name);
+      if (count) {
+        state.tools.forEach(t => { if (t.box === name) t.box = ""; });
+        state.consumables.forEach(c => { if (c.box === name) c.box = ""; });
+      }
+      saveState();
     };
 
     window.toggleMissingPhoto = function toggleMissingPhoto() {
@@ -583,12 +658,27 @@
     window.editItem = function editItem(list, id) {
       const item = state[list]?.find(x => x.id === id);
       if (!item) return;
+      renderBoxes();
       document.getElementById("editId").value = item.id;
       document.getElementById("editList").value = list;
       document.getElementById("itemType").value = list === "consumables" ? "consumable" : "tool";
       document.getElementById("itemName").value = item.name || "";
       document.getElementById("itemCat").value = item.cat || "Geral";
-      document.getElementById("itemBox").value = item.box || "";
+      const sel = document.getElementById("itemBoxSelect");
+      const custom = document.getElementById("itemBoxCustom");
+      if (item.box && state.boxes.includes(item.box)) {
+        sel.value = item.box;
+        custom.style.display = "none";
+        custom.value = "";
+      } else if (item.box) {
+        sel.value = "__NEW__";
+        custom.style.display = "block";
+        custom.value = item.box;
+      } else {
+        sel.value = "";
+        custom.style.display = "none";
+        custom.value = "";
+      }
       document.getElementById("itemFreq").value = item.freq || "Frequente";
       document.getElementById("itemQty").value = item.qty ?? 1;
       document.getElementById("itemNotes").value = item.notes || "";
@@ -603,6 +693,8 @@
       document.getElementById("itemForm").reset();
       document.getElementById("editId").value = "";
       document.getElementById("editList").value = "";
+      document.getElementById("itemBoxCustom").style.display = "none";
+      document.getElementById("itemBoxCustom").value = "";
       document.getElementById("itemQty").value = 1;
       document.getElementById("formTitle").textContent = "Registar item";
       document.getElementById("saveBtn").textContent = "Guardar";
@@ -619,11 +711,20 @@
       const editId = document.getElementById("editId").value;
       const prevList = document.getElementById("editList").value;
 
+      const selVal = document.getElementById("itemBoxSelect").value;
+      const customVal = document.getElementById("itemBoxCustom").value.trim();
+      const boxVal = selVal === "__NEW__" ? customVal : selVal;
+
+      if (boxVal && !state.boxes.includes(boxVal)) {
+        state.boxes.push(boxVal);
+        state.boxes.sort((a, b) => a.localeCompare(b, "pt"));
+      }
+
       const entry = {
         id: editId || Date.now().toString(36),
         name,
         cat: document.getElementById("itemCat").value,
-        box: document.getElementById("itemBox").value.trim(),
+        box: boxVal,
         freq: document.getElementById("itemFreq").value,
         qty: Math.max(0, Number(document.getElementById("itemQty").value) || 1),
         notes: document.getElementById("itemNotes").value.trim(),
@@ -686,20 +787,58 @@
     }
 
     function renderBoxes() {
-      const map = new Map();
+      const counts = new Map();
+      state.boxes.forEach(b => counts.set(b, 0));
+      let unassigned = 0;
       [...state.tools, ...state.consumables].forEach(it => {
-        const k = (it.box || "Sem caixa atribuída").trim();
-        map.set(k, (map.get(k) || 0) + 1);
+        const k = normalizeBox(it);
+        if (!k) { unassigned++; }
+        else { counts.set(k, (counts.get(k) || 0) + 1); }
       });
-      const boxSelect = document.getElementById("boxFilter");
-      const currentBox = boxSelect.value;
-      const boxes = [...map.keys()].sort((a, b) => a.localeCompare(b, "pt"));
-      boxSelect.innerHTML = `<option value="">Todas as caixas</option>` + boxes.map(b => `<option ${b === currentBox ? "selected" : ""}>${esc(b)}</option>`).join("");
-      document.getElementById("boxSuggestions").innerHTML = boxes.filter(b => b !== "Sem caixa atribuída").map(b => `<option value="${esc(b)}"></option>`).join("");
 
-      document.getElementById("boxesGrid").innerHTML = boxes.length
-        ? boxes.map(b => `<div class="box-card" onclick="filterByBox('${esc(b)}')"><div style="font-weight:700;">${esc(b)}</div><div class="notes" style="margin:4px 0 0;">${map.get(b)} itens</div></div>`).join("")
-        : `<div class="empty">Ainda não há caixas registadas.</div>`;
+      const allBoxNames = [...counts.keys()].sort((a, b) => a.localeCompare(b, "pt"));
+      const boxSelect = document.getElementById("boxFilter");
+      const currentFilter = boxSelect.value;
+      boxSelect.innerHTML = `<option value="">Todas as caixas</option>`
+        + allBoxNames.map(b => `<option value="${esc(b)}" ${b === currentFilter ? "selected" : ""}>${esc(b)}</option>`).join("")
+        + (unassigned ? `<option value="Sem caixa atribuída" ${currentFilter === "Sem caixa atribuída" ? "selected" : ""}>Sem caixa atribuída</option>` : "");
+
+      const formSel = document.getElementById("itemBoxSelect");
+      const currentFormVal = formSel.value;
+      formSel.innerHTML = `<option value="">— Sem caixa —</option>`
+        + allBoxNames.map(b => `<option value="${esc(b)}" ${b === currentFormVal ? "selected" : ""}>${esc(b)}</option>`).join("")
+        + `<option value="__NEW__" ${currentFormVal === "__NEW__" ? "selected" : ""}>+ Criar nova caixa...</option>`;
+
+      const cards = allBoxNames.map(b => `
+        <div class="box-card">
+          <div class="box-card-head" onclick="filterByBox('${escJs(b)}')">
+            <strong>${esc(b)}</strong>
+            <div class="notes" style="margin:4px 0 0;">${counts.get(b)} ${counts.get(b) === 1 ? "item" : "itens"}</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn secondary sm" onclick="filterByBox('${escJs(b)}')">Ver itens</button>
+            <button type="button" class="btn ghost sm" onclick="deleteBox('${escJs(b)}')">Apagar</button>
+          </div>
+        </div>
+      `);
+
+      if (unassigned) {
+        cards.push(`
+          <div class="box-card" style="border-style:dashed;">
+            <div class="box-card-head" onclick="filterByBox('Sem caixa atribuída')">
+              <strong>Sem caixa atribuída</strong>
+              <div class="notes" style="margin:4px 0 0;">${unassigned} ${unassigned === 1 ? "item" : "itens"}</div>
+            </div>
+            <div>
+              <button type="button" class="btn secondary sm" onclick="filterByBox('Sem caixa atribuída')">Ver itens</button>
+            </div>
+          </div>
+        `);
+      }
+
+      document.getElementById("boxesGrid").innerHTML = cards.length
+        ? cards.join("")
+        : `<div class="empty">Ainda não há arcas ou caixas registadas.</div>`;
     }
 
     window.filterByBox = function filterByBox(boxName) {
@@ -722,7 +861,7 @@
       const box = document.getElementById("boxFilter")?.value || "";
 
       const tools = state.tools.filter(t => {
-        const boxLabel = (t.box || "Sem caixa atribuída").trim();
+        const boxLabel = normalizeBox(t) || "Sem caixa atribuída";
         return (!cat || t.cat === cat)
           && (!box || boxLabel === box)
           && (!onlyMissingPhoto || !t.photo)
@@ -756,10 +895,10 @@
       reader.onload = () => {
         try {
           const data = JSON.parse(String(reader.result || "{}"));
-          state = {
-            tools: Array.isArray(data.tools) ? data.tools : [],
-            consumables: Array.isArray(data.consumables) ? data.consumables : []
-          };
+          const tools = Array.isArray(data.tools) ? data.tools.map(t => ({ ...t, box: normalizeBox(t) })) : [];
+          const consumables = Array.isArray(data.consumables) ? data.consumables.map(c => ({ ...c, box: normalizeBox(c) })) : [];
+          const boxes = mergeBoxList(data.boxes, tools, consumables);
+          state = { tools, consumables, boxes };
           saveState();
           document.getElementById("backupStatus").textContent = "Backup importado com sucesso.";
         } catch {
@@ -771,6 +910,10 @@
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function escJs(s) {
+      return String(s ?? "").replace(/\/g, "\\").replace(/'/g, "\'");
     }
 
     renderAll();
