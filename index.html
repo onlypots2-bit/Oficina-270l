@@ -490,7 +490,6 @@
           ? parsed.consumables.map(c => ({ ...c, arca: normalizeArca(c), box: normalizeBox(c) }))
           : [];
         const allItems = [...tools, ...consumables];
-        // Garante que as 3 arcas padrão existem se a lista guardada estiver vazia ou ausente
         const savedArcas = Array.isArray(parsed.arcas) ? parsed.arcas.filter(Boolean) : [];
         const arcas = savedArcas.length
           ? uniqueSorted([...savedArcas, ...allItems.map(i => i.arca)])
