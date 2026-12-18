@@ -450,6 +450,13 @@
   <input id="cardPhotoGallery" type="file" accept="image/*" style="display:none" onchange="handleCardPhoto(event)" />
 
   <script>
+    // Remove qualquer Service Worker antigo em cache para evitar versões presas no GitHub Pages
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => {
+        regs.forEach(r => r.unregister());
+      }).catch(() => {});
+    }
+
     const STORAGE_KEY = "oficina_270l_data_v1";
     const DEFAULT_ARCAS = [
       "Arca 270L A",
@@ -914,7 +921,6 @@
     function renderLocations() {
       const allItems = [...state.tools, ...state.consumables];
 
-      // Arcas
       const arcaCounts = new Map();
       state.arcas.forEach(a => arcaCounts.set(a, 0));
       let noArca = 0;
@@ -965,7 +971,6 @@
         ? arcaCards.join("")
         : `<div class="empty">Sem arcas registadas.</div>`;
 
-      // Caixas
       const boxCounts = new Map();
       state.boxes.forEach(b => boxCounts.set(b, 0));
       let noBox = 0;
@@ -1111,7 +1116,7 @@
     }
 
     function escJs(s) {
-      return String(s ?? "").replace(/\/g, "\\").replace(/'/g, "\'");
+      return String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
     }
 
     renderAll();
