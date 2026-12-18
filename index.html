@@ -96,11 +96,11 @@
     }
     .filters {
       display: grid;
-      grid-template-columns: 1fr auto auto auto;
+      grid-template-columns: 1fr auto auto auto auto;
       gap: 8px;
       margin-bottom: 14px;
     }
-    @media (max-width: 760px) {
+    @media (max-width: 820px) {
       .filters { grid-template-columns: 1fr 1fr; }
       .search-wrap { grid-column: 1 / -1; }
     }
@@ -196,6 +196,7 @@
       background: #dbeafe;
       color: #1e3a8a;
     }
+    .chip.arca { background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; }
     .chip.box { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
     .chip.warn { background: #fef3c7; color: #92400e; }
     .notes { margin: 0 0 10px; font-size: 0.85rem; color: var(--muted); line-height: 1.35; }
@@ -223,7 +224,7 @@
       background: var(--surface-2);
     }
     .preview img { width: 88px; height: 88px; object-fit: cover; border-radius: 8px; }
-    .boxes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+    .boxes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
     .box-card {
       background: var(--surface);
       border: 1px solid var(--line);
@@ -235,6 +236,7 @@
     }
     .box-card-head { cursor: pointer; }
     .box-card-head:hover strong { color: var(--accent); }
+    .section-title { margin: 14px 0 8px; font-size: 0.96rem; color: var(--muted); font-weight: 700; }
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -257,6 +259,7 @@
     }
     .modal-box img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 10px; background: #0f172a; }
     .empty { text-align: center; padding: 28px 16px; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius); }
+    .hint { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -282,7 +285,7 @@
     <section id="tab-tools" class="panel active">
       <div class="filters">
         <div class="search-wrap">
-          <input id="searchInput" type="search" placeholder="Pesquisar ferramenta, caixa ou nota..." oninput="renderAll()" />
+          <input id="searchInput" type="search" placeholder="Pesquisar ferramenta, arca, caixa ou nota..." oninput="renderAll()" />
           <button type="button" class="btn secondary sm" id="voiceBtn" title="Pesquisa por voz" onclick="startVoiceSearch()">Voz</button>
         </div>
         <select id="catFilter" onchange="renderAll()">
@@ -293,6 +296,9 @@
           <option>Carpintaria</option>
           <option>Eletrónica</option>
           <option>Geral</option>
+        </select>
+        <select id="arcaFilter" onchange="renderAll()">
+          <option value="">Todas as arcas</option>
         </select>
         <select id="boxFilter" onchange="renderAll()">
           <option value="">Todas as caixas</option>
@@ -311,7 +317,7 @@
           <div class="row">
             <div>
               <label for="itemType">Tipo</label>
-              <select id="itemType">
+              <select id="itemType" onchange="suggestArcaForType()">
                 <option value="tool">Ferramenta</option>
                 <option value="consumable">Consumível</option>
               </select>
@@ -334,13 +340,6 @@
               </select>
             </div>
             <div>
-              <label for="itemBoxSelect">Arca / Caixa</label>
-              <select id="itemBoxSelect" onchange="handleBoxSelectChange()"></select>
-              <input id="itemBoxCustom" type="text" placeholder="Escreva o nome da nova arca/caixa..." style="display:none;margin-top:6px;" />
-            </div>
-          </div>
-          <div class="row">
-            <div>
               <label for="itemFreq">Frequência</label>
               <select id="itemFreq">
                 <option>Mais frequente</option>
@@ -348,14 +347,30 @@
                 <option>Menos frequente</option>
               </select>
             </div>
+          </div>
+          <div class="row">
+            <div>
+              <label for="itemArca">Arca</label>
+              <input id="itemArca" list="arcaSuggestions" placeholder="Escolha ou escreva a arca..." />
+              <datalist id="arcaSuggestions"></datalist>
+              <div class="hint">Sugestões editáveis (ex.: Arca 270L A, Arca 270L B, Arca 270L C - Consumíveis).</div>
+            </div>
+            <div>
+              <label for="itemBox">Caixa</label>
+              <input id="itemBox" list="boxSuggestions" placeholder="Escolha ou escreva a caixa..." />
+              <datalist id="boxSuggestions"></datalist>
+              <div class="hint">Sugere automaticamente as caixas já criadas ou usadas.</div>
+            </div>
+          </div>
+          <div class="row">
             <div>
               <label for="itemQty">Quantidade</label>
               <input id="itemQty" type="number" min="1" value="1" />
             </div>
-          </div>
-          <div style="margin-bottom:12px;">
-            <label for="itemNotes">Notas</label>
-            <textarea id="itemNotes" rows="2" placeholder="Marca, estado, observações..."></textarea>
+            <div>
+              <label for="itemNotes">Notas</label>
+              <input id="itemNotes" placeholder="Marca, estado, observações..." />
+            </div>
           </div>
           <div style="margin-bottom:14px;">
             <label>Fotografia (agora ou mais tarde)</label>
@@ -388,20 +403,29 @@
 
     <section id="tab-boxes" class="panel">
       <div class="card">
-        <h2 style="margin:0 0 8px;font-size:1.05rem;">Gerir Arcas &amp; Caixas</h2>
-        <p class="notes">Adicione as suas arcas ou caixas para aparecerem sempre no menu suspenso ao registar ferramentas e consumíveis.</p>
+        <h2 style="margin:0 0 8px;font-size:1.05rem;">Gerir Arcas</h2>
+        <div class="inline-add" style="margin-bottom:14px;">
+          <input id="newArcaName" type="text" placeholder="Ex.: Arca 270L A, Arca 270L B, Arca 270L C - Consumíveis..." onkeydown="if(event.key==='Enter'){event.preventDefault();addArca();}" />
+          <button type="button" class="btn" onclick="addArca()">+ Adicionar Arca</button>
+        </div>
+        <h2 style="margin:0 0 8px;font-size:1.05rem;">Gerir Caixas</h2>
         <div class="inline-add">
-          <input id="newBoxName" type="text" placeholder="Ex.: Arca 270L A - Carro, Caixa 1 - Elétrica..." onkeydown="if(event.key==='Enter'){event.preventDefault();addBox();}" />
-          <button type="button" class="btn" onclick="addBox()">+ Adicionar</button>
+          <input id="newBoxName" type="text" placeholder="Ex.: Caixa 1 - Elétrica, Caixa 2 - Carro..." onkeydown="if(event.key==='Enter'){event.preventDefault();addBox();}" />
+          <button type="button" class="btn secondary" onclick="addBox()">+ Adicionar Caixa</button>
         </div>
       </div>
+
+      <div class="section-title">Arcas</div>
+      <div id="arcasGrid" class="boxes-grid"></div>
+
+      <div class="section-title">Caixas</div>
       <div id="boxesGrid" class="boxes-grid"></div>
     </section>
 
     <section id="tab-backup" class="panel">
       <div class="card">
         <h2 style="margin:0 0 8px;font-size:1.1rem;">Backup &amp; Dados locais</h2>
-        <p class="notes">Os registos, arcas e fotografias ficam guardados neste dispositivo (inclui compatibilidade com backups anteriores).</p>
+        <p class="notes">Os registos, arcas, caixas e fotografias ficam guardados neste dispositivo (com compatibilidade para backups anteriores).</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <button type="button" class="btn" onclick="exportData()">Exportar JSON</button>
           <button type="button" class="btn secondary" onclick="document.getElementById('importFile').click()">Importar JSON</button>
@@ -427,30 +451,29 @@
 
   <script>
     const STORAGE_KEY = "oficina_270l_data_v1";
-    const DEFAULT_BOXES = [
+    const DEFAULT_ARCAS = [
       "Arca 270L A",
-      "Arca 270L B"
+      "Arca 270L B",
+      "Arca 270L C - Consumíveis"
     ];
     let state = loadState();
     let draftPhoto = "";
     let onlyMissingPhoto = false;
     let pendingCard = null;
 
-    function normalizeBox(it) {
-      return String(it?.box || it?.caixa || it?.arca || it?.location || "").trim();
+    function normalizeArca(it) {
+      return String(it?.arca || it?.chest || "").trim();
     }
 
-    function mergeBoxList(savedBoxes, tools, consumables) {
-      const set = new Set(DEFAULT_BOXES);
-      if (Array.isArray(savedBoxes)) {
-        savedBoxes.forEach(b => {
-          const clean = String(b || "").trim();
-          if (clean && clean !== "Sem caixa atribuída") set.add(clean);
-        });
-      }
-      [...tools, ...consumables].forEach(it => {
-        const clean = normalizeBox(it);
-        if (clean && clean !== "Sem caixa atribuída") set.add(clean);
+    function normalizeBox(it) {
+      return String(it?.box || it?.caixa || it?.location || "").trim();
+    }
+
+    function uniqueSorted(list) {
+      const set = new Set();
+      list.forEach(v => {
+        const clean = String(v || "").trim();
+        if (clean && clean !== "Sem arca atribuída" && clean !== "Sem caixa atribuída") set.add(clean);
       });
       return [...set].sort((a, b) => a.localeCompare(b, "pt"));
     }
@@ -458,14 +481,25 @@
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return { tools: [], consumables: [], boxes: [...DEFAULT_BOXES] };
+        if (!raw) return { tools: [], consumables: [], arcas: [...DEFAULT_ARCAS], boxes: [] };
         const parsed = JSON.parse(raw);
-        const tools = Array.isArray(parsed.tools) ? parsed.tools.map(t => ({ ...t, box: normalizeBox(t) })) : [];
-        const consumables = Array.isArray(parsed.consumables) ? parsed.consumables.map(c => ({ ...c, box: normalizeBox(c) })) : [];
-        const boxes = mergeBoxList(parsed.boxes, tools, consumables);
-        return { tools, consumables, boxes };
+        const tools = Array.isArray(parsed.tools)
+          ? parsed.tools.map(t => ({ ...t, arca: normalizeArca(t), box: normalizeBox(t) }))
+          : [];
+        const consumables = Array.isArray(parsed.consumables)
+          ? parsed.consumables.map(c => ({ ...c, arca: normalizeArca(c), box: normalizeBox(c) }))
+          : [];
+        const allItems = [...tools, ...consumables];
+        // Se o utilizador já personalizou e guardou state.arcas, respeitamos exatamente o que ele editou/apagou.
+        const arcas = Array.isArray(parsed.arcas)
+          ? uniqueSorted([...parsed.arcas, ...allItems.map(i => i.arca)])
+          : uniqueSorted([...DEFAULT_ARCAS, ...allItems.map(i => i.arca)]);
+        const boxes = uniqueSorted(
+          [...(Array.isArray(parsed.boxes) ? parsed.boxes : []), ...allItems.map(i => i.box)]
+        );
+        return { tools, consumables, arcas, boxes };
       } catch {
-        return { tools: [], consumables: [], boxes: [...DEFAULT_BOXES] };
+        return { tools: [], consumables: [], arcas: [...DEFAULT_ARCAS], boxes: [] };
       }
     }
 
@@ -487,34 +521,75 @@
       document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + target));
     };
 
-    window.handleBoxSelectChange = function handleBoxSelectChange() {
-      const sel = document.getElementById("itemBoxSelect");
-      const custom = document.getElementById("itemBoxCustom");
-      if (sel.value === "__NEW__") {
-        custom.style.display = "block";
-        custom.focus();
-      } else {
-        custom.style.display = "none";
-        custom.value = "";
+    window.suggestArcaForType = function suggestArcaForType() {
+      const type = document.getElementById("itemType").value;
+      const arcaInput = document.getElementById("itemArca");
+      const editId = document.getElementById("editId").value;
+      if (editId) return;
+      if (type === "consumable" && !arcaInput.value.trim()) {
+        const consArca = state.arcas.find(a => a.toLowerCase().includes("consum")) || "Arca 270L C - Consumíveis";
+        if (state.arcas.includes(consArca)) arcaInput.value = consArca;
       }
+    };
+
+    window.addArca = function addArca() {
+      const input = document.getElementById("newArcaName");
+      const name = input.value.trim();
+      if (!name) return;
+      state.arcas = uniqueSorted([...state.arcas, name]);
+      input.value = "";
+      saveState();
+    };
+
+    window.renameArca = function renameArca(oldName) {
+      const next = prompt("Novo nome para a arca:", oldName);
+      if (next === null) return;
+      const name = next.trim();
+      if (!name || name === oldName) return;
+      state.arcas = uniqueSorted(state.arcas.map(a => (a === oldName ? name : a)));
+      state.tools.forEach(t => { if (t.arca === oldName) t.arca = name; });
+      state.consumables.forEach(c => { if (c.arca === oldName) c.arca = name; });
+      saveState();
+    };
+
+    window.deleteArca = function deleteArca(name) {
+      const count = [...state.tools, ...state.consumables].filter(it => it.arca === name).length;
+      const msg = count
+        ? `A arca "${name}" tem ${count} itens associados. Remover da lista mesmo assim?`
+        : `Remover a arca "${name}" da lista?`;
+      if (!confirm(msg)) return;
+      state.arcas = state.arcas.filter(a => a !== name);
+      if (count) {
+        state.tools.forEach(t => { if (t.arca === name) t.arca = ""; });
+        state.consumables.forEach(c => { if (c.arca === name) c.arca = ""; });
+      }
+      saveState();
     };
 
     window.addBox = function addBox() {
       const input = document.getElementById("newBoxName");
       const name = input.value.trim();
       if (!name) return;
-      if (!state.boxes.includes(name)) {
-        state.boxes.push(name);
-        state.boxes.sort((a, b) => a.localeCompare(b, "pt"));
-      }
+      state.boxes = uniqueSorted([...state.boxes, name]);
       input.value = "";
+      saveState();
+    };
+
+    window.renameBox = function renameBox(oldName) {
+      const next = prompt("Novo nome para a caixa:", oldName);
+      if (next === null) return;
+      const name = next.trim();
+      if (!name || name === oldName) return;
+      state.boxes = uniqueSorted(state.boxes.map(b => (b === oldName ? name : b)));
+      state.tools.forEach(t => { if (t.box === oldName) t.box = name; });
+      state.consumables.forEach(c => { if (c.box === oldName) c.box = name; });
       saveState();
     };
 
     window.deleteBox = function deleteBox(name) {
       const count = [...state.tools, ...state.consumables].filter(it => it.box === name).length;
       const msg = count
-        ? `A caixa "${name}" tem ${count} itens associados. Remover da lista mesmo assim? (Os itens ficam como "Sem caixa atribuída")`
+        ? `A caixa "${name}" tem ${count} itens associados. Remover da lista mesmo assim?`
         : `Remover a caixa "${name}" da lista?`;
       if (!confirm(msg)) return;
       state.boxes = state.boxes.filter(b => b !== name);
@@ -658,27 +733,13 @@
     window.editItem = function editItem(list, id) {
       const item = state[list]?.find(x => x.id === id);
       if (!item) return;
-      renderBoxes();
       document.getElementById("editId").value = item.id;
       document.getElementById("editList").value = list;
       document.getElementById("itemType").value = list === "consumables" ? "consumable" : "tool";
       document.getElementById("itemName").value = item.name || "";
       document.getElementById("itemCat").value = item.cat || "Geral";
-      const sel = document.getElementById("itemBoxSelect");
-      const custom = document.getElementById("itemBoxCustom");
-      if (item.box && state.boxes.includes(item.box)) {
-        sel.value = item.box;
-        custom.style.display = "none";
-        custom.value = "";
-      } else if (item.box) {
-        sel.value = "__NEW__";
-        custom.style.display = "block";
-        custom.value = item.box;
-      } else {
-        sel.value = "";
-        custom.style.display = "none";
-        custom.value = "";
-      }
+      document.getElementById("itemArca").value = item.arca || "";
+      document.getElementById("itemBox").value = item.box || "";
       document.getElementById("itemFreq").value = item.freq || "Frequente";
       document.getElementById("itemQty").value = item.qty ?? 1;
       document.getElementById("itemNotes").value = item.notes || "";
@@ -693,8 +754,6 @@
       document.getElementById("itemForm").reset();
       document.getElementById("editId").value = "";
       document.getElementById("editList").value = "";
-      document.getElementById("itemBoxCustom").style.display = "none";
-      document.getElementById("itemBoxCustom").value = "";
       document.getElementById("itemQty").value = 1;
       document.getElementById("formTitle").textContent = "Registar item";
       document.getElementById("saveBtn").textContent = "Guardar";
@@ -711,19 +770,17 @@
       const editId = document.getElementById("editId").value;
       const prevList = document.getElementById("editList").value;
 
-      const selVal = document.getElementById("itemBoxSelect").value;
-      const customVal = document.getElementById("itemBoxCustom").value.trim();
-      const boxVal = selVal === "__NEW__" ? customVal : selVal;
+      const arcaVal = document.getElementById("itemArca").value.trim();
+      const boxVal = document.getElementById("itemBox").value.trim();
 
-      if (boxVal && !state.boxes.includes(boxVal)) {
-        state.boxes.push(boxVal);
-        state.boxes.sort((a, b) => a.localeCompare(b, "pt"));
-      }
+      if (arcaVal) state.arcas = uniqueSorted([...state.arcas, arcaVal]);
+      if (boxVal) state.boxes = uniqueSorted([...state.boxes, boxVal]);
 
       const entry = {
         id: editId || Date.now().toString(36),
         name,
         cat: document.getElementById("itemCat").value,
+        arca: arcaVal,
         box: boxVal,
         freq: document.getElementById("itemFreq").value,
         qty: Math.max(0, Number(document.getElementById("itemQty").value) || 1),
@@ -763,6 +820,7 @@
             <h3>${esc(item.name)}</h3>
             <div class="chips">
               <span class="chip">${esc(item.cat)}</span>
+              ${item.arca ? `<span class="chip arca">${esc(item.arca)}</span>` : `<span class="chip warn">Sem arca</span>`}
               ${item.box ? `<span class="chip box">${esc(item.box)}</span>` : `<span class="chip warn">Sem caixa</span>`}
             </div>
             ${item.notes ? `<p class="notes">${esc(item.notes)}</p>` : ""}
@@ -786,63 +844,110 @@
       `;
     }
 
-    function renderBoxes() {
-      const counts = new Map();
-      state.boxes.forEach(b => counts.set(b, 0));
-      let unassigned = 0;
-      [...state.tools, ...state.consumables].forEach(it => {
-        const k = normalizeBox(it);
-        if (!k) { unassigned++; }
-        else { counts.set(k, (counts.get(k) || 0) + 1); }
+    function renderLocations() {
+      const allItems = [...state.tools, ...state.consumables];
+
+      // Arcas
+      const arcaCounts = new Map();
+      state.arcas.forEach(a => arcaCounts.set(a, 0));
+      let noArca = 0;
+      allItems.forEach(it => {
+        const k = normalizeArca(it);
+        if (!k) noArca++;
+        else arcaCounts.set(k, (arcaCounts.get(k) || 0) + 1);
       });
+      const arcaNames = [...arcaCounts.keys()].sort((a, b) => a.localeCompare(b, "pt"));
+      const arcaFilter = document.getElementById("arcaFilter");
+      const curArca = arcaFilter.value;
+      arcaFilter.innerHTML = `<option value="">Todas as arcas</option>`
+        + arcaNames.map(a => `<option value="${esc(a)}" ${a === curArca ? "selected" : ""}>${esc(a)}</option>`).join("")
+        + (noArca ? `<option value="Sem arca atribuída" ${curArca === "Sem arca atribuída" ? "selected" : ""}>Sem arca atribuída</option>` : "");
+      document.getElementById("arcaSuggestions").innerHTML = arcaNames.map(a => `<option value="${esc(a)}"></option>`).join("");
 
-      const allBoxNames = [...counts.keys()].sort((a, b) => a.localeCompare(b, "pt"));
-      const boxSelect = document.getElementById("boxFilter");
-      const currentFilter = boxSelect.value;
-      boxSelect.innerHTML = `<option value="">Todas as caixas</option>`
-        + allBoxNames.map(b => `<option value="${esc(b)}" ${b === currentFilter ? "selected" : ""}>${esc(b)}</option>`).join("")
-        + (unassigned ? `<option value="Sem caixa atribuída" ${currentFilter === "Sem caixa atribuída" ? "selected" : ""}>Sem caixa atribuída</option>` : "");
+      const arcaCards = arcaNames.map(a => `
+        <div class="box-card">
+          <div class="box-card-head" onclick="filterByArca('${escJs(a)}')">
+            <strong>${esc(a)}</strong>
+            <div class="notes" style="margin:4px 0 0;">${arcaCounts.get(a)} ${arcaCounts.get(a) === 1 ? "item" : "itens"}</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn secondary sm" onclick="filterByArca('${escJs(a)}')">Ver itens</button>
+            <button type="button" class="btn ghost sm" onclick="renameArca('${escJs(a)}')">Editar</button>
+            <button type="button" class="btn ghost sm" onclick="deleteArca('${escJs(a)}')">Apagar</button>
+          </div>
+        </div>
+      `);
+      if (noArca) {
+        arcaCards.push(`
+          <div class="box-card" style="border-style:dashed;">
+            <div class="box-card-head" onclick="filterByArca('Sem arca atribuída')">
+              <strong>Sem arca atribuída</strong>
+              <div class="notes" style="margin:4px 0 0;">${noArca} ${noArca === 1 ? "item" : "itens"}</div>
+            </div>
+            <div><button type="button" class="btn secondary sm" onclick="filterByArca('Sem arca atribuída')">Ver itens</button></div>
+          </div>
+        `);
+      }
+      document.getElementById("arcasGrid").innerHTML = arcaCards.length
+        ? arcaCards.join("")
+        : `<div class="empty">Sem arcas registadas.</div>`;
 
-      const formSel = document.getElementById("itemBoxSelect");
-      const currentFormVal = formSel.value;
-      formSel.innerHTML = `<option value="">— Sem caixa —</option>`
-        + allBoxNames.map(b => `<option value="${esc(b)}" ${b === currentFormVal ? "selected" : ""}>${esc(b)}</option>`).join("")
-        + `<option value="__NEW__" ${currentFormVal === "__NEW__" ? "selected" : ""}>+ Criar nova caixa...</option>`;
+      // Caixas
+      const boxCounts = new Map();
+      state.boxes.forEach(b => boxCounts.set(b, 0));
+      let noBox = 0;
+      allItems.forEach(it => {
+        const k = normalizeBox(it);
+        if (!k) noBox++;
+        else boxCounts.set(k, (boxCounts.get(k) || 0) + 1);
+      });
+      const boxNames = [...boxCounts.keys()].sort((a, b) => a.localeCompare(b, "pt"));
+      const boxFilter = document.getElementById("boxFilter");
+      const curBox = boxFilter.value;
+      boxFilter.innerHTML = `<option value="">Todas as caixas</option>`
+        + boxNames.map(b => `<option value="${esc(b)}" ${b === curBox ? "selected" : ""}>${esc(b)}</option>`).join("")
+        + (noBox ? `<option value="Sem caixa atribuída" ${curBox === "Sem caixa atribuída" ? "selected" : ""}>Sem caixa atribuída</option>` : "");
+      document.getElementById("boxSuggestions").innerHTML = boxNames.map(b => `<option value="${esc(b)}"></option>`).join("");
 
-      const cards = allBoxNames.map(b => `
+      const boxCards = boxNames.map(b => `
         <div class="box-card">
           <div class="box-card-head" onclick="filterByBox('${escJs(b)}')">
             <strong>${esc(b)}</strong>
-            <div class="notes" style="margin:4px 0 0;">${counts.get(b)} ${counts.get(b) === 1 ? "item" : "itens"}</div>
+            <div class="notes" style="margin:4px 0 0;">${boxCounts.get(b)} ${boxCounts.get(b) === 1 ? "item" : "itens"}</div>
           </div>
-          <div style="display:flex;gap:6px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="btn secondary sm" onclick="filterByBox('${escJs(b)}')">Ver itens</button>
+            <button type="button" class="btn ghost sm" onclick="renameBox('${escJs(b)}')">Editar</button>
             <button type="button" class="btn ghost sm" onclick="deleteBox('${escJs(b)}')">Apagar</button>
           </div>
         </div>
       `);
-
-      if (unassigned) {
-        cards.push(`
+      if (noBox) {
+        boxCards.push(`
           <div class="box-card" style="border-style:dashed;">
             <div class="box-card-head" onclick="filterByBox('Sem caixa atribuída')">
               <strong>Sem caixa atribuída</strong>
-              <div class="notes" style="margin:4px 0 0;">${unassigned} ${unassigned === 1 ? "item" : "itens"}</div>
+              <div class="notes" style="margin:4px 0 0;">${noBox} ${noBox === 1 ? "item" : "itens"}</div>
             </div>
-            <div>
-              <button type="button" class="btn secondary sm" onclick="filterByBox('Sem caixa atribuída')">Ver itens</button>
-            </div>
+            <div><button type="button" class="btn secondary sm" onclick="filterByBox('Sem caixa atribuída')">Ver itens</button></div>
           </div>
         `);
       }
-
-      document.getElementById("boxesGrid").innerHTML = cards.length
-        ? cards.join("")
-        : `<div class="empty">Ainda não há arcas ou caixas registadas.</div>`;
+      document.getElementById("boxesGrid").innerHTML = boxCards.length
+        ? boxCards.join("")
+        : `<div class="empty">Ainda não há caixas registadas.</div>`;
     }
+
+    window.filterByArca = function filterByArca(arcaName) {
+      document.getElementById("arcaFilter").value = arcaName;
+      document.getElementById("boxFilter").value = "";
+      switchTab("tools");
+      renderAll();
+    };
 
     window.filterByBox = function filterByBox(boxName) {
       document.getElementById("boxFilter").value = boxName;
+      document.getElementById("arcaFilter").value = "";
       switchTab("tools");
       renderAll();
     };
@@ -854,18 +959,21 @@
       document.getElementById("pillCons").textContent = `${state.consumables.length} consumíveis`;
       document.getElementById("pillNoPhoto").textContent = `${noPhotoCount} sem foto`;
 
-      renderBoxes();
+      renderLocations();
 
       const q = (document.getElementById("searchInput")?.value || "").toLowerCase().trim();
       const cat = document.getElementById("catFilter")?.value || "";
+      const arca = document.getElementById("arcaFilter")?.value || "";
       const box = document.getElementById("boxFilter")?.value || "";
 
       const tools = state.tools.filter(t => {
+        const arcaLabel = normalizeArca(t) || "Sem arca atribuída";
         const boxLabel = normalizeBox(t) || "Sem caixa atribuída";
         return (!cat || t.cat === cat)
+          && (!arca || arcaLabel === arca)
           && (!box || boxLabel === box)
           && (!onlyMissingPhoto || !t.photo)
-          && (!q || `${t.name} ${t.box} ${t.notes} ${t.cat}`.toLowerCase().includes(q));
+          && (!q || `${t.name} ${t.arca} ${t.box} ${t.notes} ${t.cat}`.toLowerCase().includes(q));
       });
 
       document.getElementById("toolsGrid").innerHTML = tools.length
@@ -895,10 +1003,20 @@
       reader.onload = () => {
         try {
           const data = JSON.parse(String(reader.result || "{}"));
-          const tools = Array.isArray(data.tools) ? data.tools.map(t => ({ ...t, box: normalizeBox(t) })) : [];
-          const consumables = Array.isArray(data.consumables) ? data.consumables.map(c => ({ ...c, box: normalizeBox(c) })) : [];
-          const boxes = mergeBoxList(data.boxes, tools, consumables);
-          state = { tools, consumables, boxes };
+          const tools = Array.isArray(data.tools)
+            ? data.tools.map(t => ({ ...t, arca: normalizeArca(t), box: normalizeBox(t) }))
+            : [];
+          const consumables = Array.isArray(data.consumables)
+            ? data.consumables.map(c => ({ ...c, arca: normalizeArca(c), box: normalizeBox(c) }))
+            : [];
+          const allItems = [...tools, ...consumables];
+          const arcas = Array.isArray(data.arcas)
+            ? uniqueSorted([...data.arcas, ...allItems.map(i => i.arca)])
+            : uniqueSorted([...DEFAULT_ARCAS, ...allItems.map(i => i.arca)]);
+          const boxes = uniqueSorted(
+            [...(Array.isArray(data.boxes) ? data.boxes : []), ...allItems.map(i => i.box)]
+          );
+          state = { tools, consumables, arcas, boxes };
           saveState();
           document.getElementById("backupStatus").textContent = "Backup importado com sucesso.";
         } catch {
